@@ -3,26 +3,63 @@ name: Build portable Windows EXE
 on:
   workflow_dispatch:
   push:
-    tags: ["v*"]
+    branches:
+      - development
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           architecture: x64
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
-      - name: Run tests
+
+      - name: Run unit tests
         run: python -m unittest discover -s tests -v
-      - name: Build EXE
+
+      - name: Build portable EXE
         run: pyinstaller --noconfirm --clean AntigravityBrowserManager.spec
-      - uses: actions/upload-artifact@v4
+
+      - name: Verify build output
+        shell: pwsh
+        run: |
+          $exe = "dist/AntigravityBrowserManager.exe"
+          if (-not (Test-Path $exe)) {
+            throw "Build artifact was not created: $exe"
+          }
+          Get-Item $exe | Format-List Name, Length, FullName
+
+      - name: Upload portable EXE
+        uses: actions/upload-artifact@v4
         with:
           name: AntigravityBrowserManager-windows-x64
           path: dist/AntigravityBrowserManager.exe
+          if-no-files-found: error
+          retention-days: 14
