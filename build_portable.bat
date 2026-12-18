@@ -4,6 +4,8 @@ chcp 65001 >nul
 cd /d "%~dp0"
 
 set "VENV_PYTHON=.venv\Scripts\python.exe"
+set "NO_PAUSE=0"
+if /i "%~1"=="--no-pause" set "NO_PAUSE=1"
 
 echo =============================================
 echo Antigravity Browser Manager - Portable Build
@@ -11,7 +13,7 @@ echo =============================================
 
 where py >nul 2>nul
 if errorlevel 1 (
-  echo [ERROR] Python Launcher (py) not found.
+  echo [ERROR] Python Launcher ^(py^) not found.
   echo Install Python 3.11 or newer and enable the Python Launcher.
   goto :failed
 )
@@ -63,11 +65,11 @@ if not exist "dist\AntigravityBrowserManager.exe" (
 for %%F in ("dist\AntigravityBrowserManager.exe") do echo [SUCCESS] %%~fF ^(%%~zF bytes^)
 echo.
 echo Chrome must be installed separately.
-pause
+if "%NO_PAUSE%"=="0" pause
 exit /b 0
 
 :failed
 echo.
 echo [ERROR] Build or tests failed. Review the output above.
-pause
+if "%NO_PAUSE%"=="0" pause
 exit /b 1

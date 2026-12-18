@@ -26,15 +26,18 @@ Official references:
 
 ## Features
 
-- Detects common Chrome installation paths and reads the executable version.
+- Detects common Chrome installation paths and reads the executable version directly via Windows WinAPI.
 - Starts Chrome with a dedicated, isolated profile (never the user's default profile).
-- Enables CDP on a configurable local port, bound only to `127.0.0.1`.
-- Checks Chrome's `/json/version` endpoint and reports CDP readiness.
-- Opens the Chrome remote-debugging settings page.
-- Stops only the Chrome process tree started by this application.
-- Stores preferences in `%LOCALAPPDATA%\\AntigravityBrowserManager`.
-- Keeps an application log and provides a portable Windows build recipe.
-- Includes unit tests for configuration, Chrome discovery, argument generation and CDP checks.
+- Discovers existing isolated profiles under `%LOCALAPPDATA%\\AntigravityBrowserManager\\ChromeProfiles`.
+- Supports configuring a validated start URL (`chrome://`, `http://`, `https://`, `about:`).
+- Enables CDP on a configurable local port, bound only to `127.0.0.1`, with pre-launch port-conflict detection.
+- Polls Chrome's `/json/version` endpoint asynchronously (non-blocking UI) and validates Chrome identity, protocol version, payload size and `webSocketDebuggerUrl`.
+- Displays live `Node.js` / `npx` availability and color-coded CDP status badges (including external CDP sessions).
+- Provides quick actions to copy the CDP URL, open the profiles folder, open `manager.log`, and open Chrome remote-debugging settings safely.
+- Stops only the Chrome process tree started by this application (graceful shutdown first, forceful fallback if needed).
+- Saves settings atomically in `%LOCALAPPDATA%\\AntigravityBrowserManager`.
+- Uses `PySide6-Essentials` and a lean PyInstaller spec for fast, compact portable Windows builds.
+- Includes unit tests for configuration, Chrome discovery, argument generation, CDP checks, process shutdown and Node/npx detection.
 
 ## Security notes
 
@@ -48,12 +51,12 @@ The first launch creates a separate Chrome profile. It will not inherit cookies 
 
 ## Run from source
 
-1. Install 64-bit Python 3.11 or newer.
+1. Install 64-bit Python 3.11 or newer (tested with Python 3.11–3.14).
 2. Open PowerShell in the project directory.
 3. Create and activate a virtual environment:
 
    ```powershell
-   py -3.11 -m venv .venv
+   py -3 -m venv .venv
    .\\.venv\\Scripts\\Activate.ps1
    ```
 
@@ -81,7 +84,13 @@ Tests are designed to run without Chrome installed. The CDP client is tested wit
 
 ## Build portable EXE
 
-On Windows x64:
+On Windows x64, run the helper script (supports `--no-pause` for non-interactive runs):
+
+```powershell
+.\\build_portable.bat
+```
+
+Or manually:
 
 ```powershell
 pip install -r requirements-dev.txt
