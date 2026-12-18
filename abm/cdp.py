@@ -15,15 +15,32 @@ class CDPStatus:
 
 
 def check_cdp(port: int, timeout: float = 1.5) -> CDPStatus:
-    if not 1024 <= int(port) <= 65535:
+    try:
+        normalized_port = int(port)
+    except (TypeError, ValueError):
         return CDPStatus(False, "Некоректний порт.")
-    url = f"http://127.0.0.1:{int(port)}/json/version"
+
+    if not 1024 <= normalized_port <= 65535:
+        return CDPStatus(False, "Некоректний порт.")
+
+    url = f"http://127.0.0.1:{normalized_port}/json/version"
     request = urllib.request.Request(url, headers={"Accept": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
-        browser = str(payload.get("Browser", "Chrome"))
-        protocol = str(payload.get("Protocol-Version", ""))
+
+        if not isinstance(payload, dict):
+            return CDPStatus(False, "Chrome CDP повернув некоректний формат.")
+
+        browser = payload.get("Browser")
+        protocol = payload.get("Protocol-Version")
+        if not isinstance(browser, str) or not browser.strip():
+            return CDPStatus(False, "На порту немає підтвердженого Chrome CDP.")
+        if not browser.lower().startswith(("chrome/", "headlesschrome/")):
+            return CDPStatus(False, "На вказаному порту відповідає не Google Chrome.")
+        if not isinstance(protocol, str) or not protocol.strip():
+            return CDPStatus(False, "Відповідь Chrome не містить версії CDP.")
+
         return CDPStatus(True, "CDP відповідає.", browser, protocol)
     except urllib.error.HTTPError as exc:
         return CDPStatus(False, f"HTTP-помилка CDP: {exc.code}")
