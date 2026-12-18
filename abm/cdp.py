@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import socket
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 
 MAX_RESPONSE_BYTES = 65_536
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -64,6 +66,50 @@ def is_port_in_use(port: int, timeout: float = 0.25) -> bool:
             return True
     except OSError:
         return False
+
+
+def default_chrome_active_port_path() -> Path:
+    base = os.environ.get("LOCALAPPDATA")
+    if base:
+        return Path(base) / "Google" / "Chrome" / "User Data" / "DevToolsActivePort"
+    return Path.home() / "AppData" / "Local" / "Google" / "Chrome" / "User Data" / "DevToolsActivePort"
+
+
+def detect_active_port_conflict(
+    port: int,
+    websocket_url: str,
+    active_port_file: Path | None = None,
+) -> str | None:
+    """Read-only check for stale/conflicting default Chrome DevToolsActivePort.
+
+    Returns a short diagnostic warning when Chrome's default User Data
+    DevToolsActivePort targets the same port with a different browser UUID,
+    which causes chrome-devtools-mcp --autoConnect to fail with HTTP 404.
+    """
+    normalized_port = _normalize_port(port)
+    if normalized_port is None or not websocket_url:
+        return None
+    target_file = active_port_file if active_port_file is not None else default_chrome_active_port_path()
+    if not target_file.is_file():
+        return None
+    try:
+        lines = target_file.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+    if len(lines) < 2:
+        return None
+    recorded_port = _normalize_port(lines[0])
+    recorded_path = lines[1].strip()
+    if recorded_port != normalized_port or not recorded_path:
+        return None
+    live_path = urllib.parse.urlparse(websocket_url).path.strip()
+    if not live_path or recorded_path == live_path:
+        return None
+    return (
+        f"Конфлікт DevToolsActivePort: у стандартному профілі Chrome записано інший "
+        f"browser ID на порту {normalized_port} (--autoConnect поверне 404). "
+        f"Використайте --browser-url=http://127.0.0.1:{normalized_port} або інший порт."
+    )
 
 
 def check_cdp(port: int, timeout: float = 1.0) -> CDPStatus:

@@ -115,6 +115,15 @@ The EXE is portable in the sense that Python and project dependencies are bundle
 
 For Antigravity IDE, make sure Node.js is installed and `npx` works in the same environment in which Antigravity runs.
 
+## Troubleshooting: `Unexpected server response: 404` / `DevToolsActivePort`
+
+If Chrome DevTools MCP uses `--autoConnect`, it reads the default Chrome profile's `%LOCALAPPDATA%\Google\Chrome\User Data\DevToolsActivePort`. When this utility launches an **isolated** profile on the same port (default `9222`) while a stale `DevToolsActivePort` points to another browser UUID, MCP connects to the wrong UUID and receives HTTP `404`.
+
+The utility detects this mismatch automatically (read-only) and shows a warning in Diagnostics. To resolve it:
+
+- Configure Chrome DevTools MCP with `--browser-url=http://127.0.0.1:9222` so it queries `/json/version` directly, **or**
+- Move the isolated profile to a different port (e.g. `9223`) and enable remote debugging in your regular Chrome via `chrome://inspect/#remote-debugging` if you want `--autoConnect`.
+
 ## Limitations of 1.0.0
 
 - Does not install Chrome, Node.js, Antigravity or the Chrome DevTools MCP package.

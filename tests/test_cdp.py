@@ -1,9 +1,14 @@
 import http.client
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from abm.cdp import MAX_RESPONSE_BYTES, _NoRedirectHandler, check_cdp, is_port_in_use
+from abm.cdp import (
+    MAX_RESPONSE_BYTES, _NoRedirectHandler, check_cdp,
+    detect_active_port_conflict, is_port_in_use,
+)
 
 
 class CDPTests(unittest.TestCase):
@@ -122,6 +127,50 @@ class CDPTests(unittest.TestCase):
     @patch("abm.cdp.socket.create_connection", side_effect=OSError("refused"))
     def test_is_port_in_use_false(self, mocked):
         self.assertFalse(is_port_in_use(9222))
+
+    def test_active_port_conflict_detected_on_uuid_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            active_port = Path(tmp) / "DevToolsActivePort"
+            active_port.write_text("9222\n/devtools/browser/stale-uuid\n", encoding="utf-8")
+            warning = detect_active_port_conflict(
+                9222,
+                "ws://127.0.0.1:9222/devtools/browser/live-uuid",
+                active_port_file=active_port,
+            )
+            self.assertIsNotNone(warning)
+            self.assertIn("--browser-url=http://127.0.0.1:9222", warning)
+            self.assertIn("404", warning)
+
+    def test_active_port_no_conflict_when_uuid_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            active_port = Path(tmp) / "DevToolsActivePort"
+            active_port.write_text("9222\n/devtools/browser/same-uuid\n", encoding="utf-8")
+            warning = detect_active_port_conflict(
+                9222,
+                "ws://127.0.0.1:9222/devtools/browser/same-uuid",
+                active_port_file=active_port,
+            )
+            self.assertIsNone(warning)
+
+    def test_active_port_no_conflict_on_different_port_or_missing_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "missing"
+            self.assertIsNone(
+                detect_active_port_conflict(9222, "ws://127.0.0.1:9222/devtools/browser/a", missing)
+            )
+            active_port = Path(tmp) / "DevToolsActivePort"
+            active_port.write_text("9223\n/devtools/browser/other\n", encoding="utf-8")
+            self.assertIsNone(
+                detect_active_port_conflict(9222, "ws://127.0.0.1:9222/devtools/browser/a", active_port)
+            )
+
+    def test_active_port_handles_malformed_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            active_port = Path(tmp) / "DevToolsActivePort"
+            active_port.write_text("not-valid", encoding="utf-8")
+            self.assertIsNone(
+                detect_active_port_conflict(9222, "ws://127.0.0.1:9222/devtools/browser/a", active_port)
+            )
 
 
 if __name__ == "__main__":

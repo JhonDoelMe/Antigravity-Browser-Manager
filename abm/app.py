@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__
-from .cdp import CDPStatus, check_cdp, is_port_in_use
+from .cdp import CDPStatus, check_cdp, detect_active_port_conflict, is_port_in_use
 from .chrome import (
     find_chrome, is_supported_for_antigravity, launch_chrome, read_chrome_version,
 )
@@ -178,6 +178,10 @@ class MainWindow(QMainWindow):
         self.chrome_status = QLabel("Chrome: очікування")
         self.cdp_status = QLabel("CDP: перевірка…")
         self.cdp_status.setWordWrap(True)
+        self.conflict_status = QLabel("")
+        self.conflict_status.setObjectName("warning")
+        self.conflict_status.setWordWrap(True)
+        self.conflict_status.setVisible(False)
         self.env_status = QLabel("Оточення: перевірка Node.js / npx…")
         self.env_status.setWordWrap(True)
         self.antigravity_status = QLabel(
@@ -187,6 +191,7 @@ class MainWindow(QMainWindow):
         for label in (
             self.chrome_status,
             self.cdp_status,
+            self.conflict_status,
             self.env_status,
             self.antigravity_status,
         ):
@@ -231,6 +236,8 @@ class MainWindow(QMainWindow):
             QWidget { color: #e5e7eb; font-size: 10pt; }
             QLabel#title { font-size: 19pt; font-weight: 700; color: #f9fafb; }
             QLabel#muted { color: #9ca3af; font-size: 9pt; }
+            QLabel#warning { color: #fde68a; background: #78350f; border: 1px solid #b45309;
+                             border-radius: 6px; padding: 6px 9px; font-size: 9pt; }
             QLabel#badge {
                 background: #374151; color: #d1d5db; padding: 7px 14px;
                 border-radius: 9px; font-weight: 700;
@@ -475,13 +482,26 @@ class MainWindow(QMainWindow):
 
         if result.connected:
             detail = f"{result.browser} / protocol {result.protocol_version}"
+            conflict = detect_active_port_conflict(port, result.websocket_url)
+            if conflict:
+                self.conflict_status.setText(f"⚠ {conflict}")
+                self.conflict_status.setVisible(True)
+            else:
+                self.conflict_status.setVisible(False)
             if running:
                 self.cdp_status.setText(f"CDP: ПІДКЛЮЧЕНО — {detail}")
-                self._set_badge("CDP ГОТОВИЙ", "ready")
+                if conflict:
+                    self._set_badge("CDP (КОНФЛІКТ)", "waiting")
+                else:
+                    self._set_badge("CDP ГОТОВИЙ", "ready")
             else:
                 self.cdp_status.setText(f"CDP: ПІДКЛЮЧЕНО (зовнішня сесія) — {detail}")
-                self._set_badge("CDP (ЗОВНІШНІЙ)", "ready")
+                if conflict:
+                    self._set_badge("CDP (КОНФЛІКТ)", "waiting")
+                else:
+                    self._set_badge("CDP (ЗОВНІШНІЙ)", "ready")
         else:
+            self.conflict_status.setVisible(False)
             self.cdp_status.setText(f"CDP: {result.message}")
             if running:
                 self._set_badge("ОЧІКУЄ ДОЗВІЛ", "waiting")
